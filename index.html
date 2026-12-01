@@ -1,4 +1,5 @@
-<!DOCTYPE html>
+
+        <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -175,6 +176,10 @@
       font-weight: 600;
       cursor: pointer;
       transition: background 0.15s, border-color 0.15s;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
     }
     .btn:hover { background: var(--card-hover); }
     .btn:disabled { opacity: 0.5; cursor: not-allowed; }
@@ -223,13 +228,14 @@
       padding: 12px;
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 10px;
     }
     .card-header {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
+      flex-wrap: wrap;
     }
     .card-title {
       font-size: 14px;
@@ -287,22 +293,11 @@
     .admin-only-inline { display: none !important; }
 
     /* AI Section */
-    .img-drop {
-      border: 1px dashed var(--border);
-      border-radius: 10px;
-      padding: 12px;
-      text-align: center;
-      background: rgba(30, 41, 59, 0.5);
-      cursor: pointer;
-      font-size: 13px;
-      color: var(--muted);
-    }
-    .img-drop:hover { border-color: var(--primary); color: var(--text); }
     .img-preview-wrap {
       display: none;
       align-items: center;
       gap: 10px;
-      background: var(--card);
+      background: var(--bg);
       border: 1px solid var(--border);
       border-radius: 10px;
       padding: 8px;
@@ -314,12 +309,18 @@
       border-radius: 6px;
       object-fit: cover;
     }
-    .ai-output {
-      min-height: 180px;
-      max-height: 55vh;
+
+    .ai-output-wrap {
+      position: relative;
+      min-height: 200px;
       background: #060a14;
       border: 1px solid var(--border);
       border-radius: 10px;
+      overflow: hidden;
+    }
+    .ai-output {
+      min-height: 200px;
+      max-height: 55vh;
       padding: 12px;
       font-family: var(--mono);
       font-size: 13px;
@@ -329,16 +330,46 @@
       color: #e2e8f0;
     }
 
+    /* Loading Spinner Overlay */
+    .loading-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(6, 10, 20, 0.88);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      z-index: 10;
+    }
+    .loading-overlay.active { display: flex; }
+    .spinner {
+      width: 36px;
+      height: 36px;
+      border: 3.5px solid rgba(59, 130, 246, 0.25);
+      border-top-color: var(--primary);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    .loading-text {
+      font-size: 13px;
+      font-weight: 600;
+      color: #93c5fd;
+    }
+
     /* Modals */
     .modal-backdrop {
       position: fixed;
       inset: 0;
-      background: rgba(0, 0, 0, 0.72);
+      background: rgba(0, 0, 0, 0.78);
       z-index: 80;
       display: none;
       align-items: center;
       justify-content: center;
-      padding: 16px;
+      padding: 12px;
     }
     .modal-backdrop.open { display: flex; }
     .modal {
@@ -346,12 +377,12 @@
       border: 1px solid var(--border);
       border-radius: 12px;
       width: 100%;
-      max-width: 520px;
-      max-height: 85vh;
+      max-width: 780px;
+      max-height: 90vh;
       display: flex;
       flex-direction: column;
-      padding: 16px;
-      gap: 12px;
+      padding: 14px;
+      gap: 10px;
     }
     .modal-body {
       overflow-y: auto;
@@ -457,10 +488,15 @@
             <span class="badge" id="aiContextBadge">0 lectures loaded</span>
           </div>
 
-          <input type="file" id="aiImageInput" accept="image/*" style="display:none;" />
-          <div class="img-drop" id="imgDropZone">
-            📷 Click to upload photo / screenshot (or press Ctrl+V to paste image)
+          <!-- Hidden Inputs: Direct Camera & Gallery -->
+          <input type="file" id="aiCameraInput" accept="image/*" capture="environment" style="display:none;" />
+          <input type="file" id="aiGalleryInput" accept="image/*" style="display:none;" />
+
+          <div class="btn-row">
+            <button class="btn btn-primary" id="cameraBtn">📷 Camera</button>
+            <button class="btn" id="galleryBtn">🖼️ Gallery</button>
           </div>
+          <div class="card-meta" style="text-align:center;">(لەسەر کۆمپیوتەر دەتوانیت Ctrl+V بکەیت)</div>
 
           <div class="img-preview-wrap" id="imgPreviewWrap">
             <img id="aiImgPreview" alt="Preview" />
@@ -468,14 +504,7 @@
             <button class="btn btn-danger btn-sm" id="clearImgBtn">✕</button>
           </div>
 
-          <textarea id="aiPromptInput" rows="3" dir="auto" placeholder="Write question or leave empty if image has the question..."></textarea>
-
-          <label class="checkbox-row">
-            <input type="checkbox" id="pureCodeCheck" checked />
-            <span>Pure Code Only (بێ کۆمێنت و بێ ڕوونکردنەوە)</span>
-          </label>
-
-          <button class="btn btn-primary" id="runAiBtn">⚡ Generate Code</button>
+          <button class="btn btn-success" id="runAiBtn">Send</button>
           <div class="status-bar" id="aiStatus"></div>
         </div>
 
@@ -484,7 +513,13 @@
             <span class="card-title">Result</span>
             <button class="btn btn-success btn-sm" id="copyAiResultBtn">Copy Code</button>
           </div>
-          <pre class="ai-output" id="aiOutputBox">// Output will appear here...</pre>
+          <div class="ai-output-wrap">
+            <div class="loading-overlay" id="aiLoadingOverlay">
+              <div class="spinner"></div>
+              <div class="loading-text">Analyzing...</div>
+            </div>
+            <pre class="ai-output" id="aiOutputBox">// Output will appear here...</pre>
+          </div>
         </div>
       </div>
 
@@ -523,20 +558,20 @@
 
         <label style="font-size:12px; color:var(--muted);">Provider</label>
         <select id="aiProviderSelect">
-          <option value="gemini">Google Gemini API (Best Free + Vision + Large Context)</option>
-          <option value="openai_compat">OpenAI-Compatible (OpenRouter / Groq / DeepSeek)</option>
+          <option value="gemini">Google Gemini API</option>
+          <option value="openai_compat">OpenAI-Compatible (Groq / OpenRouter / DeepSeek)</option>
         </select>
 
         <div id="customEndpointWrap" style="display:none; flex-direction:column; gap:6px;">
           <label style="font-size:12px; color:var(--muted);">API Endpoint URL</label>
-          <input type="text" id="aiEndpointInput" placeholder="https://openrouter.ai/api/v1/chat/completions" />
+          <input type="text" id="aiEndpointInput" placeholder="https://api.groq.com/openai/v1/chat/completions" />
         </div>
 
         <label style="font-size:12px; color:var(--muted);">Model Name</label>
-        <input type="text" id="aiModelInput" placeholder="gemini-2.5-flash" />
+        <input type="text" id="aiModelInput" placeholder="gemini-3.8-flash" />
 
         <label style="font-size:12px; color:var(--muted);">API Key</label>
-        <input type="password" id="aiApiKeyInput" placeholder="AIza... or sk-..." />
+        <input type="password" id="aiApiKeyInput" placeholder="AIza... or gsk_..." />
 
         <button class="btn btn-primary" id="saveAiSettingsBtn">Save AI Settings</button>
         <div class="status-bar" id="aiSettingsStatus"></div>
@@ -575,7 +610,7 @@
         </div>
       </div>
       <div class="modal-body">
-        <pre class="code-preview" id="viewerContent" style="max-height:65vh; white-space:pre-wrap;"></pre>
+        <pre class="code-preview" id="viewerContent" style="max-height:74vh; white-space:pre-wrap; font-size:13.5px; line-height:1.6;"></pre>
       </div>
     </div>
   </div>
@@ -598,7 +633,7 @@
       measurementId: "G-EF04QKB5FV"
     };
 
-    const ADMIN_PIN = "2026"; // <-- دەتوانیت PINـەکە لێرە بگۆڕیت
+    const ADMIN_PIN = "2026";
 
     const SUBJECTS = [
       { id: "data_structures", name: "Data Structures", icon: "🌳" },
@@ -630,8 +665,8 @@
     let subjectUnsubscribe = null;
     let aiConfig = {
       provider: "gemini",
-      endpoint: "https://openrouter.ai/api/v1/chat/completions",
-      model: "gemini-2.5-flash",
+      endpoint: "https://api.groq.com/openai/v1/chat/completions",
+      model: "gemini-3.8-flash",
       apiKey: ""
     };
     let attachedImageBase64 = null;
@@ -669,6 +704,42 @@
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;");
+    }
+
+    function fileToDataUrl(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function openOriginalFile(item) {
+      if (!item.fileData) return;
+      try {
+        const parts = item.fileData.split(",");
+        const mime = parts[0].match(/:(.*?);/)[1];
+        const bstr = atob(parts[1]);
+        let n = bstr.length;
+        const u8arr = new Uint8Array(n);
+        while (n--) u8arr[n] = bstr.charCodeAt(n);
+        const blob = new Blob([u8arr], { type: mime });
+        const url = URL.createObjectURL(blob);
+
+        if (item.type === "pdf" || item.type === "txt") {
+          window.open(url, "_blank");
+        } else {
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = item.title || "lecture." + (item.type || "bin");
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+        }
+      } catch (e) {
+        alert("Could not open file: " + e.message);
+      }
     }
 
     // =========================================================
@@ -955,12 +1026,16 @@
               <div class="card-title">${icon} ${escapeHtml(item.title)}</div>
               <div class="card-meta">${(item.type || "note").toUpperCase()} • ${(item.content || "").length.toLocaleString()} chars</div>
             </div>
-            <div style="display:flex; gap:6px;">
-              <button class="btn btn-primary btn-sm view-btn">View</button>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              ${item.fileData ? `<button class="btn btn-success btn-sm open-file-btn">📂 Open File</button>` : ""}
+              <button class="btn btn-primary btn-sm view-btn">👁️ Read</button>
               <button class="btn btn-danger btn-sm admin-only-inline del-btn">Delete</button>
             </div>
           </div>
         `;
+        if (item.fileData) {
+          card.querySelector(".open-file-btn").addEventListener("click", () => openOriginalFile(item));
+        }
         card.querySelector(".view-btn").addEventListener("click", () => openViewer(item.title, item.content));
         card.querySelector(".del-btn").addEventListener("click", async () => {
           if (!isAdmin) return;
@@ -1011,7 +1086,7 @@
       if (!file || !isAdmin || !currentSubjectId) return;
 
       const ext = file.name.split(".").pop().toLowerCase();
-      showStatus("uploadStatus", "Extracting text...");
+      showStatus("uploadStatus", "Uploading & extracting text...");
 
       try {
         let extractedText = "";
@@ -1028,17 +1103,28 @@
         }
 
         extractedText = extractedText.trim();
-        if (!extractedText) {
-          return showStatus("uploadStatus", "No readable text found in file (might be scanned image PDF).", true);
+        let fileData = null;
+        // Save original file for direct viewing on PC if <= 4 MB
+        if (file.size <= 4 * 1024 * 1024) {
+          fileData = await fileToDataUrl(file);
+        }
+
+        if (!extractedText && !fileData) {
+          return showStatus("uploadStatus", "No readable text found and file is larger than 4MB.", true);
         }
 
         await push(ref(db, `subjects/${currentSubjectId}/materials`), {
           title: file.name,
           type: ext,
-          content: extractedText,
+          content: extractedText || "(Scanned PDF - use Open File to view)",
+          fileData: fileData,
           createdAt: Date.now()
         });
-        showStatus("uploadStatus", `✓ Saved (${extractedText.length.toLocaleString()} chars)`);
+
+        const msg = fileData
+          ? `✓ Saved with file (${extractedText.length.toLocaleString()} chars)`
+          : `✓ Saved text only (>4MB, ${extractedText.length.toLocaleString()} chars)`;
+        showStatus("uploadStatus", msg);
       } catch (err) {
         console.error(err);
         showStatus("uploadStatus", "Failed to read file: " + err.message, true);
@@ -1103,7 +1189,7 @@
         aiConfig = { ...aiConfig, ...val };
         $("aiProviderSelect").value = aiConfig.provider || "gemini";
         $("aiEndpointInput").value = aiConfig.endpoint || "";
-        $("aiModelInput").value = aiConfig.model || "gemini-2.5-flash";
+        $("aiModelInput").value = aiConfig.model || "gemini-3.8-flash";
         $("aiApiKeyInput").value = aiConfig.apiKey || "";
         toggleEndpointField();
       }
@@ -1113,7 +1199,7 @@
       const isCompat = $("aiProviderSelect").value === "openai_compat";
       $("customEndpointWrap").style.display = isCompat ? "flex" : "none";
       if (!isCompat && !$("aiModelInput").value) {
-        $("aiModelInput").value = "gemini-2.5-flash";
+        $("aiModelInput").value = "gemini-3.8-flash";
       }
     }
     $("aiProviderSelect").addEventListener("change", toggleEndpointField);
@@ -1123,16 +1209,23 @@
       const newCfg = {
         provider: $("aiProviderSelect").value,
         endpoint: $("aiEndpointInput").value.trim(),
-        model: $("aiModelInput").value.trim() || "gemini-2.5-flash",
+        model: $("aiModelInput").value.trim() || "gemini-3.8-flash",
         apiKey: $("aiApiKeyInput").value.trim()
       };
       await set(aiSettingsRef, newCfg);
       showStatus("aiSettingsStatus", "✓ AI Settings saved");
     });
 
-    $("imgDropZone").addEventListener("click", () => $("aiImageInput").click());
-    $("aiImageInput").addEventListener("change", (e) => {
-      if (e.target.files[0]) attachImageFile(e.target.files[0]);
+    // Camera & Gallery buttons
+    $("cameraBtn").addEventListener("click", () => $("aiCameraInput").click());
+    $("galleryBtn").addEventListener("click", () => $("aiGalleryInput").click());
+
+    $("aiCameraInput").addEventListener("change", (e) => {
+      if (e.target.files[0]) attachImageFile(e.target.files[0], true);
+      e.target.value = "";
+    });
+    $("aiGalleryInput").addEventListener("change", (e) => {
+      if (e.target.files[0]) attachImageFile(e.target.files[0], true);
       e.target.value = "";
     });
 
@@ -1141,22 +1234,23 @@
       const items = e.clipboardData?.items || [];
       for (const item of items) {
         if (item.type.startsWith("image/")) {
-          attachImageFile(item.getAsFile());
+          attachImageFile(item.getAsFile(), true);
           e.preventDefault();
           break;
         }
       }
     });
 
-    function attachImageFile(file) {
+    function attachImageFile(file, autoSend = true) {
       const reader = new FileReader();
       reader.onload = () => {
         const dataUrl = reader.result;
         attachedImageMime = file.type || "image/jpeg";
         attachedImageBase64 = dataUrl.split(",")[1];
         $("aiImgPreview").src = dataUrl;
-        $("aiImgName").textContent = file.name || "Pasted image";
+        $("aiImgName").textContent = file.name || "Photo attached";
         $("imgPreviewWrap").classList.add("has-img");
+        if (autoSend) runAiSolver();
       };
       reader.readAsDataURL(file);
     }
@@ -1173,46 +1267,39 @@
       return clean;
     }
 
-    $("runAiBtn").addEventListener("click", async () => {
+    async function runAiSolver() {
       if (!aiConfig.apiKey) {
         return showStatus("aiStatus", "API Key not set! Unlock Admin → AI Settings.", true);
       }
-
-      const userPrompt = $("aiPromptInput").value.trim();
-      if (!userPrompt && !attachedImageBase64) {
-        return showStatus("aiStatus", "Enter a question or attach an image!", true);
+      if (!attachedImageBase64) {
+        return showStatus("aiStatus", "Take a photo or choose an image first!", true);
       }
 
       const sub = SUBJECTS.find((s) => s.id === currentSubjectId);
-      const pureCode = $("pureCodeCheck").checked;
 
       let lectureContext = "";
       currentSubjectMaterials.forEach((m, idx) => {
         lectureContext += `\n=== LECTURE/NOTE ${idx + 1}: ${m.title} ===\n${m.content}\n`;
       });
 
-      const systemRules = pureCode
-        ? `You are an expert practical coding assistant for the university course "${sub.name}".
+      const finalPrompt = `You are an expert practical coding assistant for the university course "${sub.name}".
 Use the provided course lectures and notes as your primary reference and follow their exact coding style, syntax, and conventions.
 CRITICAL RULES:
 1. Output ONLY raw, complete, executable code.
 2. DO NOT include ANY explanations, introductions, or closing remarks.
 3. DO NOT include ANY comments inside the code (no //, no /* */, no #, no %).
-4. Do not wrap in markdown code fences if possible; output pure code only.`
-        : `You are an expert assistant for the university course "${sub.name}". Answer concisely using the provided course lectures and notes.`;
-
-      const finalPrompt = `${systemRules}
+4. Do not wrap in markdown code fences if possible; output pure code only.
 
 --- COURSE LECTURES & NOTES ---
 ${lectureContext || "(No lectures uploaded yet for this subject.)"}
 --- END OF LECTURES ---
 
 USER QUESTION:
-${userPrompt || "Solve the problem shown in the attached image."}`;
+Solve the problem shown in the attached image.`;
 
       $("runAiBtn").disabled = true;
-      $("aiOutputBox").textContent = "Generating...";
-      showStatus("aiStatus", "Working...");
+      $("aiLoadingOverlay").classList.add("active");
+      showStatus("aiStatus", "Analyzing...");
 
       try {
         let rawResult = "";
@@ -1222,20 +1309,22 @@ ${userPrompt || "Solve the problem shown in the attached image."}`;
           rawResult = await callOpenAiCompatApi(finalPrompt);
         }
 
-        const finalOutput = pureCode ? stripCodeFences(rawResult) : rawResult.trim();
-        $("aiOutputBox").textContent = finalOutput;
+        $("aiOutputBox").textContent = stripCodeFences(rawResult);
         showStatus("aiStatus", "✓ Done");
       } catch (err) {
         console.error(err);
         $("aiOutputBox").textContent = "Error: " + err.message;
-        showStatus("aiStatus", "Failed!", true);
+        showStatus("aiStatus", "Failed! Press Send to retry.", true);
       } finally {
         $("runAiBtn").disabled = false;
+        $("aiLoadingOverlay").classList.remove("active");
       }
-    });
+    }
+
+    $("runAiBtn").addEventListener("click", runAiSolver);
 
     async function callGeminiApi(promptText) {
-      const model = aiConfig.model || "gemini-2.5-flash";
+      const model = aiConfig.model || "gemini-3.8-flash";
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(aiConfig.apiKey)}`;
 
       const parts = [{ text: promptText }];
@@ -1263,7 +1352,7 @@ ${userPrompt || "Solve the problem shown in the attached image."}`;
     }
 
     async function callOpenAiCompatApi(promptText) {
-      const endpoint = aiConfig.endpoint || "https://openrouter.ai/api/v1/chat/completions";
+      const endpoint = aiConfig.endpoint || "https://api.groq.com/openai/v1/chat/completions";
       const content = [{ type: "text", text: promptText }];
       if (attachedImageBase64) {
         content.push({
@@ -1299,3 +1388,4 @@ ${userPrompt || "Solve the problem shown in the attached image."}`;
   </script>
 </body>
 </html>
+
