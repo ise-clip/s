@@ -1,0 +1,1301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>QuickClip & Study Hub</title>
+
+  <!-- PDF.js for extracting text from PDFs -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <!-- JSZip for extracting text from Word (.docx) and PowerPoint (.pptx) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+  <style>
+    :root {
+      --bg: #0b1120;
+      --card: #1e293b;
+      --card-hover: #263349;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --success: #10b981;
+      --danger: #ef4444;
+      --warning: #f59e0b;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+    }
+
+    /* Top Header */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 40;
+    }
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .icon-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 16px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .icon-btn:hover { background: var(--card-hover); }
+    .icon-btn.unlocked {
+      border-color: var(--success);
+      color: var(--success);
+    }
+    .topbar-title {
+      font-size: 15px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Sidebar Drawer */
+    .drawer-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.6);
+      z-index: 50;
+      display: none;
+    }
+    .drawer-overlay.open { display: block; }
+    .drawer {
+      position: fixed;
+      top: 0;
+      left: 0;
+      bottom: 0;
+      width: 270px;
+      max-width: 82vw;
+      background: var(--card);
+      border-right: 1px solid var(--border);
+      z-index: 60;
+      transform: translateX(-100%);
+      transition: transform 0.2s ease;
+      display: flex;
+      flex-direction: column;
+      padding: 14px;
+      overflow-y: auto;
+    }
+    .drawer.open { transform: translateX(0); }
+    .drawer-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 12px;
+      margin-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+      font-weight: 700;
+      font-size: 15px;
+    }
+    .drawer-section {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin: 12px 6px 6px;
+    }
+    .nav-item {
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--text);
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 14px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 4px;
+    }
+    .nav-item:hover { background: var(--card-hover); }
+    .nav-item.active {
+      background: rgba(59, 130, 246, 0.16);
+      border-color: var(--primary);
+      color: #93c5fd;
+      font-weight: 600;
+    }
+
+    /* Main Container */
+    .container {
+      width: 100%;
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 12px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .view { display: none; flex-direction: column; flex: 1; gap: 10px; }
+    .view.active { display: flex; }
+
+    /* Buttons & Inputs */
+    .btn-row { display: flex; gap: 8px; }
+    .btn {
+      flex: 1;
+      padding: 11px 14px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--card);
+      color: var(--text);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .btn:hover { background: var(--card-hover); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-success { background: var(--success); border-color: var(--success); color: #052e16; }
+    .btn-danger { background: rgba(239, 68, 68, 0.15); border-color: var(--danger); color: #fca5a5; }
+    .btn-sm { flex: 0 0 auto; padding: 6px 11px; font-size: 12px; border-radius: 7px; }
+
+    input[type="text"], input[type="password"], select, textarea {
+      width: 100%;
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 14px;
+      outline: none;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--primary); }
+
+    .code-area {
+      flex: 1;
+      min-height: 56vh;
+      font-family: var(--mono);
+      font-size: 13.5px;
+      line-height: 1.5;
+      resize: vertical;
+    }
+
+    /* Status Toast */
+    .status-bar {
+      text-align: center;
+      font-size: 13px;
+      font-weight: 600;
+      min-height: 20px;
+      color: var(--success);
+    }
+    .status-bar.error { color: var(--danger); }
+
+    /* Cards */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .card-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: #e2e8f0;
+      word-break: break-word;
+    }
+    .card-meta { font-size: 11px; color: var(--muted); }
+    .code-preview {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.45;
+      max-height: 220px;
+      overflow: auto;
+      white-space: pre;
+      color: #cbd5e1;
+    }
+
+    /* Subject Tabs */
+    .tabs {
+      display: flex;
+      gap: 6px;
+      background: var(--card);
+      padding: 4px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+    .tab-btn {
+      flex: 1;
+      padding: 9px;
+      border: none;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: var(--primary);
+      color: #fff;
+    }
+
+    .sub-panel { display: none; flex-direction: column; gap: 10px; }
+    .sub-panel.active { display: flex; }
+
+    /* Admin Only Elements */
+    .admin-only { display: none !important; }
+    body.is-admin .admin-only { display: flex !important; }
+    body.is-admin .admin-only-inline { display: inline-flex !important; }
+    .admin-only-inline { display: none !important; }
+
+    /* AI Section */
+    .img-drop {
+      border: 1px dashed var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      text-align: center;
+      background: rgba(30, 41, 59, 0.5);
+      cursor: pointer;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .img-drop:hover { border-color: var(--primary); color: var(--text); }
+    .img-preview-wrap {
+      display: none;
+      align-items: center;
+      gap: 10px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px;
+    }
+    .img-preview-wrap.has-img { display: flex; }
+    .img-preview-wrap img {
+      max-height: 80px;
+      max-width: 120px;
+      border-radius: 6px;
+      object-fit: cover;
+    }
+    .ai-output {
+      min-height: 180px;
+      max-height: 55vh;
+      background: #060a14;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      font-family: var(--mono);
+      font-size: 13px;
+      line-height: 1.5;
+      overflow: auto;
+      white-space: pre;
+      color: #e2e8f0;
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.72);
+      z-index: 80;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      width: 100%;
+      max-width: 520px;
+      max-height: 85vh;
+      display: flex;
+      flex-direction: column;
+      padding: 16px;
+      gap: 12px;
+    }
+    .modal-body {
+      overflow-y: auto;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      background: rgba(59, 130, 246, 0.18);
+      color: #93c5fd;
+    }
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .checkbox-row input { width: auto; }
+  </style>
+</head>
+<body>
+
+  <!-- TOP BAR -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <button class="icon-btn" id="menuBtn" title="Menu">☰</button>
+      <div class="topbar-title" id="topbarTitle">QuickClip</div>
+    </div>
+    <button class="icon-btn" id="adminToggleBtn" title="Admin PIN">🔒</button>
+  </header>
+
+  <!-- SIDEBAR DRAWER -->
+  <div class="drawer-overlay" id="drawerOverlay"></div>
+  <aside class="drawer" id="drawer">
+    <div class="drawer-header">
+      <span>Menu</span>
+      <button class="icon-btn" id="closeDrawerBtn" style="padding:4px 8px;">✕</button>
+    </div>
+
+    <button class="nav-item active" data-view="main">📋 Main Clipboard</button>
+    <button class="nav-item" data-view="saved">💾 Saved Codes</button>
+
+    <div class="drawer-section">5 Subjects (وانەکان)</div>
+    <div id="subjectNavList"></div>
+
+    <div class="drawer-section admin-only">Admin</div>
+    <button class="nav-item admin-only" data-view="ai-settings">⚙️ AI Settings</button>
+  </aside>
+
+  <!-- MAIN CONTAINER -->
+  <main class="container">
+
+    <!-- 1. MAIN CLIPBOARD VIEW -->
+    <section id="view-main" class="view active">
+      <div class="btn-row">
+        <button class="btn" id="openSavedBtn">Save</button>
+        <button class="btn btn-primary" id="copyMainBtn">Copy</button>
+      </div>
+
+      <textarea id="mainClipArea" class="code-area" dir="auto" placeholder="Live synced clipboard..."></textarea>
+
+      <div class="status-bar" id="mainStatus"></div>
+
+      <div class="btn-row">
+        <button class="btn btn-danger" id="deleteMainBtn">Delete</button>
+        <button class="btn btn-success" id="pasteMainBtn">Paste</button>
+      </div>
+    </section>
+
+    <!-- 2. SAVED FILES VIEW -->
+    <section id="view-saved" class="view">
+      <div class="btn-row">
+        <button class="btn btn-sm" id="backToMainBtn">← Back</button>
+        <input type="text" id="savedNameInput" placeholder="File name (optional: code1, code2...)" />
+      </div>
+
+      <button class="btn btn-primary" id="pasteSaveBtn">Paste & Save</button>
+      <div class="status-bar" id="savedStatus"></div>
+
+      <div id="savedList" style="display:flex; flex-direction:column; gap:10px;"></div>
+    </section>
+
+    <!-- 3. SUBJECT VIEW (5 SUBJECTS) -->
+    <section id="view-subject" class="view">
+      <div class="tabs">
+        <button class="tab-btn active" id="tabAiBtn">🤖 AI Solver</button>
+        <button class="tab-btn" id="tabFilesBtn">📁 Lectures & Notes</button>
+      </div>
+
+      <!-- AI SOLVER PANEL -->
+      <div id="panelAi" class="sub-panel active">
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Practical Code Solver</span>
+            <span class="badge" id="aiContextBadge">0 lectures loaded</span>
+          </div>
+
+          <input type="file" id="aiImageInput" accept="image/*" style="display:none;" />
+          <div class="img-drop" id="imgDropZone">
+            📷 Click to upload photo / screenshot (or press Ctrl+V to paste image)
+          </div>
+
+          <div class="img-preview-wrap" id="imgPreviewWrap">
+            <img id="aiImgPreview" alt="Preview" />
+            <div style="flex:1; font-size:12px; color:var(--muted);" id="aiImgName">Image attached</div>
+            <button class="btn btn-danger btn-sm" id="clearImgBtn">✕</button>
+          </div>
+
+          <textarea id="aiPromptInput" rows="3" dir="auto" placeholder="Write question or leave empty if image has the question..."></textarea>
+
+          <label class="checkbox-row">
+            <input type="checkbox" id="pureCodeCheck" checked />
+            <span>Pure Code Only (بێ کۆمێنت و بێ ڕوونکردنەوە)</span>
+          </label>
+
+          <button class="btn btn-primary" id="runAiBtn">⚡ Generate Code</button>
+          <div class="status-bar" id="aiStatus"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Result</span>
+            <button class="btn btn-success btn-sm" id="copyAiResultBtn">Copy Code</button>
+          </div>
+          <pre class="ai-output" id="aiOutputBox">// Output will appear here...</pre>
+        </div>
+      </div>
+
+      <!-- LECTURES & NOTES PANEL -->
+      <div id="panelFiles" class="sub-panel">
+        <input type="text" id="materialSearchInput" dir="auto" placeholder="🔍 Search in lectures & notes..." />
+
+        <!-- ADMIN ONLY: ADD LECTURE OR NOTE -->
+        <div class="card admin-only" style="flex-direction:column;">
+          <div class="card-header">
+            <span class="card-title">➕ Add Lecture / Note (Admin)</span>
+          </div>
+
+          <div class="btn-row">
+            <input type="file" id="lectureFileInput" accept=".pdf,.docx,.pptx,.txt" style="display:none;" />
+            <button class="btn btn-primary" id="uploadLectureBtn">📄 Upload PDF / Word / PPTX / TXT</button>
+          </div>
+
+          <div style="border-top:1px solid var(--border); padding-top:10px; display:flex; flex-direction:column; gap:8px;">
+            <input type="text" id="noteTitleInput" dir="auto" placeholder="Notepad / Code Title..." />
+            <textarea id="noteContentInput" rows="4" dir="auto" style="font-family:var(--mono);" placeholder="Write or paste lecture notes / code here..."></textarea>
+            <button class="btn btn-success" id="saveNoteBtn">Save Notepad</button>
+          </div>
+          <div class="status-bar" id="uploadStatus"></div>
+        </div>
+
+        <div id="materialsList" style="display:flex; flex-direction:column; gap:10px;"></div>
+      </div>
+    </section>
+
+    <!-- 4. AI SETTINGS VIEW (ADMIN ONLY) -->
+    <section id="view-ai-settings" class="view">
+      <div class="card">
+        <div class="card-title">⚙️ AI Provider Configuration</div>
+        <div class="card-meta">Saved in Firebase so it works on lab computers without re-entering the key.</div>
+
+        <label style="font-size:12px; color:var(--muted);">Provider</label>
+        <select id="aiProviderSelect">
+          <option value="gemini">Google Gemini API (Best Free + Vision + Large Context)</option>
+          <option value="openai_compat">OpenAI-Compatible (OpenRouter / Groq / DeepSeek)</option>
+        </select>
+
+        <div id="customEndpointWrap" style="display:none; flex-direction:column; gap:6px;">
+          <label style="font-size:12px; color:var(--muted);">API Endpoint URL</label>
+          <input type="text" id="aiEndpointInput" placeholder="https://openrouter.ai/api/v1/chat/completions" />
+        </div>
+
+        <label style="font-size:12px; color:var(--muted);">Model Name</label>
+        <input type="text" id="aiModelInput" placeholder="gemini-2.5-flash" />
+
+        <label style="font-size:12px; color:var(--muted);">API Key</label>
+        <input type="password" id="aiApiKeyInput" placeholder="AIza... or sk-..." />
+
+        <button class="btn btn-primary" id="saveAiSettingsBtn">Save AI Settings</button>
+        <div class="status-bar" id="aiSettingsStatus"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- PIN MODAL -->
+  <div class="modal-backdrop" id="pinModal">
+    <div class="modal" style="max-width:340px;">
+      <div class="card-header">
+        <span class="card-title" id="pinModalTitle">🔒 Unlock Admin Mode</span>
+        <button class="btn btn-sm" id="closePinModalBtn">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="password" id="pinInput" inputmode="numeric" placeholder="Enter Admin PIN..." />
+        <label class="checkbox-row">
+          <input type="checkbox" id="rememberDeviceCheck" />
+          <span>Remember this device (تەنها بۆ ئامێری خۆت)</span>
+        </label>
+        <div class="status-bar error" id="pinError"></div>
+        <button class="btn btn-primary" id="confirmPinBtn">Unlock</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MATERIAL VIEWER MODAL -->
+  <div class="modal-backdrop" id="viewerModal">
+    <div class="modal">
+      <div class="card-header">
+        <span class="card-title" id="viewerTitle">Document</span>
+        <div style="display:flex; gap:6px;">
+          <button class="btn btn-success btn-sm" id="viewerCopyBtn">Copy</button>
+          <button class="btn btn-sm" id="closeViewerBtn">✕</button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <pre class="code-preview" id="viewerContent" style="max-height:65vh; white-space:pre-wrap;"></pre>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getDatabase, ref, set, push, remove, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+    // =========================================================
+    // 1. CONFIGURATION
+    // =========================================================
+    const firebaseConfig = {
+      apiKey: "AIzaSyBzmL8Cg5XoEb2oTWiMujbogaPLHX9R9vY",
+      authDomain: "ise-hub-fae79.firebaseapp.com",
+      databaseURL: "https://ise-hub-fae79-default-rtdb.firebaseio.com",
+      projectId: "ise-hub-fae79",
+      storageBucket: "ise-hub-fae79.firebasestorage.app",
+      messagingSenderId: "332361721783",
+      appId: "1:332361721783:web:ccbbe19904b1bc4d39aa32",
+      measurementId: "G-EF04QKB5FV"
+    };
+
+    const ADMIN_PIN = "2026"; // <-- دەتوانیت PINـەکە لێرە بگۆڕیت
+
+    const SUBJECTS = [
+      { id: "data_structures", name: "Data Structures", icon: "🌳" },
+      { id: "network_tech", name: "Network Technology", icon: "🌐" },
+      { id: "comp_theory", name: "Computational Theory", icon: "⚙️" },
+      { id: "data_comm", name: "Data Communication", icon: "📡" },
+      { id: "image_proc", name: "Image Processing", icon: "🖼️" }
+    ];
+
+    if (window.pdfjsLib) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc =
+        "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    }
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+
+    let myUserId = localStorage.getItem("clip_user_id");
+    if (!myUserId) {
+      myUserId = "u_" + Math.random().toString(36).slice(2) + Date.now().toString(36);
+      localStorage.setItem("clip_user_id", myUserId);
+    }
+
+    let isAdmin = localStorage.getItem("quickclip_admin_device") === "1";
+    let currentView = "main";
+    let currentSubjectId = null;
+    let savedCodesCache = [];
+    let currentSubjectMaterials = [];
+    let subjectUnsubscribe = null;
+    let aiConfig = {
+      provider: "gemini",
+      endpoint: "https://openrouter.ai/api/v1/chat/completions",
+      model: "gemini-2.5-flash",
+      apiKey: ""
+    };
+    let attachedImageBase64 = null;
+    let attachedImageMime = null;
+
+    const $ = (id) => document.getElementById(id);
+
+    function showStatus(elId, msg, isError = false) {
+      const el = $(elId);
+      el.textContent = msg;
+      el.className = "status-bar" + (isError ? " error" : "");
+      clearTimeout(el._t);
+      el._t = setTimeout(() => { el.textContent = ""; }, 2600);
+    }
+
+    async function copyText(text) {
+      if (!text) return false;
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+        return true;
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    // =========================================================
+    // 2. ADMIN PIN SYSTEM
+    // =========================================================
+    function applyAdminUI() {
+      document.body.classList.toggle("is-admin", isAdmin);
+      const btn = $("adminToggleBtn");
+      btn.textContent = isAdmin ? "🔓" : "🔒";
+      btn.classList.toggle("unlocked", isAdmin);
+      btn.title = isAdmin ? "Admin Unlocked (Click to Lock)" : "Unlock Admin Mode";
+    }
+    applyAdminUI();
+
+    $("adminToggleBtn").addEventListener("click", () => {
+      if (isAdmin) {
+        isAdmin = false;
+        localStorage.removeItem("quickclip_admin_device");
+        applyAdminUI();
+        if (currentView === "ai-settings") switchView("main");
+      } else {
+        $("pinInput").value = "";
+        $("pinError").textContent = "";
+        $("rememberDeviceCheck").checked = false;
+        $("pinModal").classList.add("open");
+        setTimeout(() => $("pinInput").focus(), 50);
+      }
+    });
+
+    $("closePinModalBtn").addEventListener("click", () => $("pinModal").classList.remove("open"));
+
+    function submitPin() {
+      if ($("pinInput").value.trim() === ADMIN_PIN) {
+        isAdmin = true;
+        if ($("rememberDeviceCheck").checked) {
+          localStorage.setItem("quickclip_admin_device", "1");
+        }
+        applyAdminUI();
+        $("pinModal").classList.remove("open");
+      } else {
+        $("pinError").textContent = "Wrong PIN!";
+      }
+    }
+    $("confirmPinBtn").addEventListener("click", submitPin);
+    $("pinInput").addEventListener("keydown", (e) => { if (e.key === "Enter") submitPin(); });
+
+    // =========================================================
+    // 3. DRAWER & NAVIGATION
+    // =========================================================
+    function toggleDrawer(open) {
+      $("drawer").classList.toggle("open", open);
+      $("drawerOverlay").classList.toggle("open", open);
+    }
+    $("menuBtn").addEventListener("click", () => toggleDrawer(true));
+    $("closeDrawerBtn").addEventListener("click", () => toggleDrawer(false));
+    $("drawerOverlay").addEventListener("click", () => toggleDrawer(false));
+
+    const subjectNavList = $("subjectNavList");
+    SUBJECTS.forEach((sub) => {
+      const btn = document.createElement("button");
+      btn.className = "nav-item";
+      btn.dataset.subject = sub.id;
+      btn.innerHTML = `${sub.icon} <span>${sub.name}</span>`;
+      btn.addEventListener("click", () => openSubject(sub.id));
+      subjectNavList.appendChild(btn);
+    });
+
+    document.querySelectorAll(".nav-item[data-view]").forEach((btn) => {
+      btn.addEventListener("click", () => switchView(btn.dataset.view));
+    });
+
+    function setActiveNav(selector) {
+      document.querySelectorAll(".nav-item").forEach((b) => b.classList.remove("active"));
+      const el = document.querySelector(selector);
+      if (el) el.classList.add("active");
+    }
+
+    function switchView(viewName) {
+      currentView = viewName;
+      document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
+      $("view-" + viewName).classList.add("active");
+      setActiveNav(`.nav-item[data-view="${viewName}"]`);
+
+      if (viewName === "main") $("topbarTitle").textContent = "QuickClip";
+      else if (viewName === "saved") $("topbarTitle").textContent = "Saved Codes";
+      else if (viewName === "ai-settings") $("topbarTitle").textContent = "AI Settings";
+
+      toggleDrawer(false);
+    }
+
+    // =========================================================
+    // 4. MAIN CLIPBOARD VIEW
+    // =========================================================
+    const mainClipRef = ref(db, "currentClip");
+    const mainClipArea = $("mainClipArea");
+    let isRemoteUpdate = false;
+
+    onValue(mainClipRef, (snap) => {
+      const val = snap.val() || "";
+      if (mainClipArea.value !== val) {
+        isRemoteUpdate = true;
+        mainClipArea.value = val;
+        isRemoteUpdate = false;
+      }
+    });
+
+    let clipTimer = null;
+    mainClipArea.addEventListener("input", () => {
+      if (isRemoteUpdate) return;
+      clearTimeout(clipTimer);
+      clipTimer = setTimeout(() => {
+        set(mainClipRef, mainClipArea.value);
+      }, 180);
+    });
+
+    $("openSavedBtn").addEventListener("click", () => switchView("saved"));
+    $("backToMainBtn").addEventListener("click", () => switchView("main"));
+
+    $("copyMainBtn").addEventListener("click", async () => {
+      if (!mainClipArea.value) return showStatus("mainStatus", "Null !", true);
+      await copyText(mainClipArea.value);
+      showStatus("mainStatus", "✓ Copy");
+    });
+
+    $("deleteMainBtn").addEventListener("click", async () => {
+      mainClipArea.value = "";
+      await set(mainClipRef, "");
+      showStatus("mainStatus", "✓ Delete");
+    });
+
+    $("pasteMainBtn").addEventListener("click", async () => {
+      try {
+        const text = await navigator.clipboard.readText();
+        if (!text) return showStatus("mainStatus", "Null !", true);
+        mainClipArea.value = text;
+        await set(mainClipRef, text);
+        showStatus("mainStatus", "✓ Paste");
+      } catch {
+        showStatus("mainStatus", "Clipboard blocked", true);
+      }
+    });
+
+    // =========================================================
+    // 5. SAVED CODES VIEW
+    // =========================================================
+    const savedCodesRef = ref(db, "savedCodes");
+
+    onValue(savedCodesRef, (snap) => {
+      const data = snap.val() || {};
+      savedCodesCache = Object.entries(data)
+        .map(([id, item]) => ({ id, ...item }))
+        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      renderSavedCodes();
+    });
+
+    function getNextAutoCodeName() {
+      let maxNum = 0;
+      savedCodesCache.forEach((item) => {
+        const m = /^code(\d+)$/i.exec(item.name || "");
+        if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10));
+      });
+      return "code" + (maxNum + 1);
+    }
+
+    $("pasteSaveBtn").addEventListener("click", async () => {
+      try {
+        const text = await navigator.clipboard.readText();
+        if (!text) return showStatus("savedStatus", "Null !", true);
+        const customName = $("savedNameInput").value.trim();
+        const name = customName || getNextAutoCodeName();
+        await push(savedCodesRef, {
+          name,
+          code: text,
+          ownerId: myUserId,
+          createdAt: Date.now()
+        });
+        $("savedNameInput").value = "";
+        showStatus("savedStatus", "✓ Saved: " + name);
+      } catch {
+        showStatus("savedStatus", "Clipboard blocked", true);
+      }
+    });
+
+    function renderSavedCodes() {
+      const list = $("savedList");
+      if (!savedCodesCache.length) {
+        list.innerHTML = `<div class="card-meta" style="text-align:center; padding:20px;">No saved codes yet.</div>`;
+        return;
+      }
+      list.innerHTML = "";
+      savedCodesCache.forEach((item) => {
+        const card = document.createElement("div");
+        card.className = "card";
+        const isOwner = item.ownerId === myUserId;
+        card.innerHTML = `
+          <div class="card-header">
+            <span class="card-title">${escapeHtml(item.name || "Untitled")}</span>
+            <div style="display:flex; gap:6px;">
+              <button class="btn btn-primary btn-sm copy-btn">Copy</button>
+              ${isOwner ? `<button class="btn btn-danger btn-sm del-btn">Delete</button>` : ""}
+            </div>
+          </div>
+          <pre class="code-preview">${escapeHtml(item.code || "")}</pre>
+        `;
+        card.querySelector(".copy-btn").addEventListener("click", async () => {
+          await copyText(item.code || "");
+          showStatus("savedStatus", "✓ Copy");
+        });
+        if (isOwner) {
+          card.querySelector(".del-btn").addEventListener("click", async () => {
+            await remove(ref(db, "savedCodes/" + item.id));
+            showStatus("savedStatus", "✓ Delete");
+          });
+        }
+        list.appendChild(card);
+      });
+    }
+
+    // =========================================================
+    // 6. SUBJECTS & LECTURES (PDF / WORD / PPTX / NOTEPAD)
+    // =========================================================
+    function openSubject(subjectId) {
+      currentSubjectId = subjectId;
+      const sub = SUBJECTS.find((s) => s.id === subjectId);
+      currentView = "subject";
+
+      document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
+      $("view-subject").classList.add("active");
+      setActiveNav(`.nav-item[data-subject="${subjectId}"]`);
+      $("topbarTitle").textContent = `${sub.icon} ${sub.name}`;
+      toggleDrawer(false);
+
+      $("materialSearchInput").value = "";
+
+      if (subjectUnsubscribe) subjectUnsubscribe();
+      const matRef = ref(db, `subjects/${subjectId}/materials`);
+      subjectUnsubscribe = onValue(matRef, (snap) => {
+        const data = snap.val() || {};
+        currentSubjectMaterials = Object.entries(data)
+          .map(([id, item]) => ({ id, ...item }))
+          .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        $("aiContextBadge").textContent = `${currentSubjectMaterials.length} lectures loaded`;
+        renderMaterials();
+      });
+    }
+
+    $("tabAiBtn").addEventListener("click", () => {
+      $("tabAiBtn").classList.add("active");
+      $("tabFilesBtn").classList.remove("active");
+      $("panelAi").classList.add("active");
+      $("panelFiles").classList.remove("active");
+    });
+    $("tabFilesBtn").addEventListener("click", () => {
+      $("tabFilesBtn").classList.add("active");
+      $("tabAiBtn").classList.remove("active");
+      $("panelFiles").classList.add("active");
+      $("panelAi").classList.remove("active");
+    });
+
+    $("materialSearchInput").addEventListener("input", renderMaterials);
+
+    function renderMaterials() {
+      const list = $("materialsList");
+      const q = $("materialSearchInput").value.trim().toLowerCase();
+      const filtered = currentSubjectMaterials.filter((m) =>
+        (m.title || "").toLowerCase().includes(q) ||
+        (m.content || "").toLowerCase().includes(q)
+      );
+
+      if (!filtered.length) {
+        list.innerHTML = `<div class="card-meta" style="text-align:center; padding:20px;">No lectures or notes found.</div>`;
+        return;
+      }
+
+      list.innerHTML = "";
+      filtered.forEach((item) => {
+        const iconMap = { pdf: "📄", docx: "📝", pptx: "📊", txt: "📃", note: "🗒️" };
+        const icon = iconMap[item.type] || "📄";
+        const card = document.createElement("div");
+        card.className = "card";
+        card.innerHTML = `
+          <div class="card-header">
+            <div>
+              <div class="card-title">${icon} ${escapeHtml(item.title)}</div>
+              <div class="card-meta">${(item.type || "note").toUpperCase()} • ${(item.content || "").length.toLocaleString()} chars</div>
+            </div>
+            <div style="display:flex; gap:6px;">
+              <button class="btn btn-primary btn-sm view-btn">View</button>
+              <button class="btn btn-danger btn-sm admin-only-inline del-btn">Delete</button>
+            </div>
+          </div>
+        `;
+        card.querySelector(".view-btn").addEventListener("click", () => openViewer(item.title, item.content));
+        card.querySelector(".del-btn").addEventListener("click", async () => {
+          if (!isAdmin) return;
+          if (confirm(`Delete "${item.title}"?`)) {
+            await remove(ref(db, `subjects/${currentSubjectId}/materials/${item.id}`));
+          }
+        });
+        list.appendChild(card);
+      });
+    }
+
+    let currentViewerText = "";
+    function openViewer(title, content) {
+      currentViewerText = content || "";
+      $("viewerTitle").textContent = title;
+      $("viewerContent").textContent = currentViewerText;
+      $("viewerModal").classList.add("open");
+    }
+    $("closeViewerBtn").addEventListener("click", () => $("viewerModal").classList.remove("open"));
+    $("viewerCopyBtn").addEventListener("click", async () => {
+      await copyText(currentViewerText);
+      $("viewerCopyBtn").textContent = "✓ Copied";
+      setTimeout(() => { $("viewerCopyBtn").textContent = "Copy"; }, 1500);
+    });
+
+    $("saveNoteBtn").addEventListener("click", async () => {
+      if (!isAdmin || !currentSubjectId) return;
+      const title = $("noteTitleInput").value.trim() || "Note " + new Date().toLocaleDateString();
+      const content = $("noteContentInput").value.trim();
+      if (!content) return showStatus("uploadStatus", "Write something first!", true);
+
+      await push(ref(db, `subjects/${currentSubjectId}/materials`), {
+        title,
+        type: "note",
+        content,
+        createdAt: Date.now()
+      });
+      $("noteTitleInput").value = "";
+      $("noteContentInput").value = "";
+      showStatus("uploadStatus", "✓ Note saved");
+    });
+
+    $("uploadLectureBtn").addEventListener("click", () => $("lectureFileInput").click());
+
+    $("lectureFileInput").addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      e.target.value = "";
+      if (!file || !isAdmin || !currentSubjectId) return;
+
+      const ext = file.name.split(".").pop().toLowerCase();
+      showStatus("uploadStatus", "Extracting text...");
+
+      try {
+        let extractedText = "";
+        if (ext === "txt") {
+          extractedText = await file.text();
+        } else if (ext === "pdf") {
+          extractedText = await extractPdfText(file);
+        } else if (ext === "docx") {
+          extractedText = await extractDocxText(file);
+        } else if (ext === "pptx") {
+          extractedText = await extractPptxText(file);
+        } else {
+          return showStatus("uploadStatus", "Unsupported file type!", true);
+        }
+
+        extractedText = extractedText.trim();
+        if (!extractedText) {
+          return showStatus("uploadStatus", "No readable text found in file (might be scanned image PDF).", true);
+        }
+
+        await push(ref(db, `subjects/${currentSubjectId}/materials`), {
+          title: file.name,
+          type: ext,
+          content: extractedText,
+          createdAt: Date.now()
+        });
+        showStatus("uploadStatus", `✓ Saved (${extractedText.length.toLocaleString()} chars)`);
+      } catch (err) {
+        console.error(err);
+        showStatus("uploadStatus", "Failed to read file: " + err.message, true);
+      }
+    });
+
+    async function extractPdfText(file) {
+      const buf = await file.arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+      let fullText = "";
+      for (let i = 1; i <= pdf.numPages; i++) {
+        const page = await pdf.getPage(i);
+        const content = await page.getTextContent();
+        const strings = content.items.map((item) => item.str);
+        fullText += `--- Page ${i} ---\n` + strings.join(" ") + "\n\n";
+      }
+      return fullText;
+    }
+
+    async function extractDocxText(file) {
+      const zip = await JSZip.loadAsync(file);
+      const xmlFile = zip.file("word/document.xml");
+      if (!xmlFile) return "";
+      const xmlStr = await xmlFile.async("string");
+      const doc = new DOMParser().parseFromString(xmlStr, "application/xml");
+      const paragraphs = Array.from(doc.getElementsByTagName("w:p"));
+      return paragraphs
+        .map((p) => Array.from(p.getElementsByTagName("w:t")).map((t) => t.textContent).join(""))
+        .filter((line) => line.trim())
+        .join("\n");
+    }
+
+    async function extractPptxText(file) {
+      const zip = await JSZip.loadAsync(file);
+      const slideFiles = Object.keys(zip.files)
+        .filter((name) => /^ppt\/slides\/slide\d+\.xml$/.test(name))
+        .sort((a, b) => {
+          const na = parseInt(a.match(/slide(\d+)\.xml/)[1], 10);
+          const nb = parseInt(b.match(/slide(\d+)\.xml/)[1], 10);
+          return na - nb;
+        });
+
+      let fullText = "";
+      for (let i = 0; i < slideFiles.length; i++) {
+        const xmlStr = await zip.file(slideFiles[i]).async("string");
+        const doc = new DOMParser().parseFromString(xmlStr, "application/xml");
+        const texts = Array.from(doc.getElementsByTagName("a:t")).map((t) => t.textContent);
+        if (texts.length) {
+          fullText += `--- Slide ${i + 1} ---\n` + texts.join(" ") + "\n\n";
+        }
+      }
+      return fullText;
+    }
+
+    // =========================================================
+    // 7. AI SETTINGS & SOLVER
+    // =========================================================
+    const aiSettingsRef = ref(db, "settings/ai");
+    onValue(aiSettingsRef, (snap) => {
+      const val = snap.val();
+      if (val) {
+        aiConfig = { ...aiConfig, ...val };
+        $("aiProviderSelect").value = aiConfig.provider || "gemini";
+        $("aiEndpointInput").value = aiConfig.endpoint || "";
+        $("aiModelInput").value = aiConfig.model || "gemini-2.5-flash";
+        $("aiApiKeyInput").value = aiConfig.apiKey || "";
+        toggleEndpointField();
+      }
+    });
+
+    function toggleEndpointField() {
+      const isCompat = $("aiProviderSelect").value === "openai_compat";
+      $("customEndpointWrap").style.display = isCompat ? "flex" : "none";
+      if (!isCompat && !$("aiModelInput").value) {
+        $("aiModelInput").value = "gemini-2.5-flash";
+      }
+    }
+    $("aiProviderSelect").addEventListener("change", toggleEndpointField);
+
+    $("saveAiSettingsBtn").addEventListener("click", async () => {
+      if (!isAdmin) return;
+      const newCfg = {
+        provider: $("aiProviderSelect").value,
+        endpoint: $("aiEndpointInput").value.trim(),
+        model: $("aiModelInput").value.trim() || "gemini-2.5-flash",
+        apiKey: $("aiApiKeyInput").value.trim()
+      };
+      await set(aiSettingsRef, newCfg);
+      showStatus("aiSettingsStatus", "✓ AI Settings saved");
+    });
+
+    $("imgDropZone").addEventListener("click", () => $("aiImageInput").click());
+    $("aiImageInput").addEventListener("change", (e) => {
+      if (e.target.files[0]) attachImageFile(e.target.files[0]);
+      e.target.value = "";
+    });
+
+    document.addEventListener("paste", (e) => {
+      if (currentView !== "subject" || !$("panelAi").classList.contains("active")) return;
+      const items = e.clipboardData?.items || [];
+      for (const item of items) {
+        if (item.type.startsWith("image/")) {
+          attachImageFile(item.getAsFile());
+          e.preventDefault();
+          break;
+        }
+      }
+    });
+
+    function attachImageFile(file) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = reader.result;
+        attachedImageMime = file.type || "image/jpeg";
+        attachedImageBase64 = dataUrl.split(",")[1];
+        $("aiImgPreview").src = dataUrl;
+        $("aiImgName").textContent = file.name || "Pasted image";
+        $("imgPreviewWrap").classList.add("has-img");
+      };
+      reader.readAsDataURL(file);
+    }
+
+    $("clearImgBtn").addEventListener("click", () => {
+      attachedImageBase64 = null;
+      attachedImageMime = null;
+      $("imgPreviewWrap").classList.remove("has-img");
+    });
+
+    function stripCodeFences(text) {
+      let clean = (text || "").trim();
+      clean = clean.replace(/^```[a-zA-Z0-9+#-]*\n?/g, "").replace(/```$/g, "").trim();
+      return clean;
+    }
+
+    $("runAiBtn").addEventListener("click", async () => {
+      if (!aiConfig.apiKey) {
+        return showStatus("aiStatus", "API Key not set! Unlock Admin → AI Settings.", true);
+      }
+
+      const userPrompt = $("aiPromptInput").value.trim();
+      if (!userPrompt && !attachedImageBase64) {
+        return showStatus("aiStatus", "Enter a question or attach an image!", true);
+      }
+
+      const sub = SUBJECTS.find((s) => s.id === currentSubjectId);
+      const pureCode = $("pureCodeCheck").checked;
+
+      let lectureContext = "";
+      currentSubjectMaterials.forEach((m, idx) => {
+        lectureContext += `\n=== LECTURE/NOTE ${idx + 1}: ${m.title} ===\n${m.content}\n`;
+      });
+
+      const systemRules = pureCode
+        ? `You are an expert practical coding assistant for the university course "${sub.name}".
+Use the provided course lectures and notes as your primary reference and follow their exact coding style, syntax, and conventions.
+CRITICAL RULES:
+1. Output ONLY raw, complete, executable code.
+2. DO NOT include ANY explanations, introductions, or closing remarks.
+3. DO NOT include ANY comments inside the code (no //, no /* */, no #, no %).
+4. Do not wrap in markdown code fences if possible; output pure code only.`
+        : `You are an expert assistant for the university course "${sub.name}". Answer concisely using the provided course lectures and notes.`;
+
+      const finalPrompt = `${systemRules}
+
+--- COURSE LECTURES & NOTES ---
+${lectureContext || "(No lectures uploaded yet for this subject.)"}
+--- END OF LECTURES ---
+
+USER QUESTION:
+${userPrompt || "Solve the problem shown in the attached image."}`;
+
+      $("runAiBtn").disabled = true;
+      $("aiOutputBox").textContent = "Generating...";
+      showStatus("aiStatus", "Working...");
+
+      try {
+        let rawResult = "";
+        if (aiConfig.provider === "gemini") {
+          rawResult = await callGeminiApi(finalPrompt);
+        } else {
+          rawResult = await callOpenAiCompatApi(finalPrompt);
+        }
+
+        const finalOutput = pureCode ? stripCodeFences(rawResult) : rawResult.trim();
+        $("aiOutputBox").textContent = finalOutput;
+        showStatus("aiStatus", "✓ Done");
+      } catch (err) {
+        console.error(err);
+        $("aiOutputBox").textContent = "Error: " + err.message;
+        showStatus("aiStatus", "Failed!", true);
+      } finally {
+        $("runAiBtn").disabled = false;
+      }
+    });
+
+    async function callGeminiApi(promptText) {
+      const model = aiConfig.model || "gemini-2.5-flash";
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(aiConfig.apiKey)}`;
+
+      const parts = [{ text: promptText }];
+      if (attachedImageBase64) {
+        parts.push({
+          inline_data: {
+            mime_type: attachedImageMime,
+            data: attachedImageBase64
+          }
+        });
+      }
+
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts }],
+          generationConfig: { temperature: 0.2 }
+        })
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error?.message || "Gemini API Error");
+      return data.candidates?.[0]?.content?.parts?.[0]?.text || "";
+    }
+
+    async function callOpenAiCompatApi(promptText) {
+      const endpoint = aiConfig.endpoint || "https://openrouter.ai/api/v1/chat/completions";
+      const content = [{ type: "text", text: promptText }];
+      if (attachedImageBase64) {
+        content.push({
+          type: "image_url",
+          image_url: { url: `data:${attachedImageMime};base64,${attachedImageBase64}` }
+        });
+      }
+
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${aiConfig.apiKey}`
+        },
+        body: JSON.stringify({
+          model: aiConfig.model,
+          messages: [{ role: "user", content }],
+          temperature: 0.2
+        })
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error?.message || "API Error");
+      return data.choices?.[0]?.message?.content || "";
+    }
+
+    $("copyAiResultBtn").addEventListener("click", async () => {
+      const text = $("aiOutputBox").textContent;
+      if (!text || text.startsWith("// Output")) return;
+      await copyText(text);
+      showStatus("aiStatus", "✓ Code Copied");
+    });
+  </script>
+</body>
+</html>
