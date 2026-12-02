@@ -1,5 +1,5 @@
 
-        <!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -510,7 +510,7 @@
 
         <div class="card">
           <div class="card-header">
-            <span class="card-title">Result</span>
+            <span class="card-title">Result (Synced)</span>
             <button class="btn btn-success btn-sm" id="copyAiResultBtn">Copy Code</button>
           </div>
           <div class="ai-output-wrap">
@@ -599,11 +599,11 @@
     </div>
   </div>
 
-  <!-- MATERIAL VIEWER MODAL -->
+  <!-- NOTE VIEWER MODAL -->
   <div class="modal-backdrop" id="viewerModal">
     <div class="modal">
       <div class="card-header">
-        <span class="card-title" id="viewerTitle">Document</span>
+        <span class="card-title" id="viewerTitle">Note</span>
         <div style="display:flex; gap:6px;">
           <button class="btn btn-success btn-sm" id="viewerCopyBtn">Copy</button>
           <button class="btn btn-sm" id="closeViewerBtn">✕</button>
@@ -663,6 +663,7 @@
     let savedCodesCache = [];
     let currentSubjectMaterials = [];
     let subjectUnsubscribe = null;
+    let lastAiUnsubscribe = null;
     let aiConfig = {
       provider: "gemini",
       endpoint: "https://api.groq.com/openai/v1/chat/completions",
@@ -679,7 +680,7 @@
       el.textContent = msg;
       el.className = "status-bar" + (isError ? " error" : "");
       clearTimeout(el._t);
-      el._t = setTimeout(() => { el.textContent = ""; }, 2600);
+      el._t = setTimeout(() => { el.textContent = ""; }, 3000);
     }
 
     async function copyText(text) {
@@ -716,7 +717,9 @@
     }
 
     function openOriginalFile(item) {
-      if (!item.fileData) return;
+      if (!item.fileData) {
+        return openViewer(item.title, item.content);
+      }
       try {
         const parts = item.fileData.split(",");
         const mime = parts[0].match(/:(.*?);/)[1];
@@ -727,7 +730,7 @@
         const blob = new Blob([u8arr], { type: mime });
         const url = URL.createObjectURL(blob);
 
-        if (item.type === "pdf" || item.type === "txt") {
+        if (item.type === "pdf") {
           window.open(url, "_blank");
         } else {
           const a = document.createElement("a");
@@ -904,6 +907,19 @@
       return "code" + (maxNum + 1);
     }
 
+    function detectCodeName(code) {
+      let m = /\b(?:public\s+)?class\s+([A-Za-z_][A-Za-z0-9_]*)/.exec(code);
+      if (m && m[1] && m[1].toLowerCase() !== "main") return m[1];
+
+      m = /\bfunction\s+(?:\[?[^\]]*\]?\s*=\s*)?([A-Za-z_][A-Za-z0-9_]*)/.exec(code);
+      if (m && m[1]) return m[1];
+
+      m = /\bdef\s+([A-Za-z_][A-Za-z0-9_]*)/.exec(code);
+      if (m && m[1]) return m[1];
+
+      return getNextAutoCodeName();
+    }
+
     $("pasteSaveBtn").addEventListener("click", async () => {
       try {
         const text = await navigator.clipboard.readText();
@@ -933,13 +949,13 @@
       savedCodesCache.forEach((item) => {
         const card = document.createElement("div");
         card.className = "card";
-        const isOwner = item.ownerId === myUserId;
+        const canDelete = item.ownerId === myUserId || isAdmin;
         card.innerHTML = `
           <div class="card-header">
             <span class="card-title">${escapeHtml(item.name || "Untitled")}</span>
             <div style="display:flex; gap:6px;">
               <button class="btn btn-primary btn-sm copy-btn">Copy</button>
-              ${isOwner ? `<button class="btn btn-danger btn-sm del-btn">Delete</button>` : ""}
+              ${canDelete ? `<button class="btn btn-danger btn-sm del-btn">Delete</button>` : ""}
             </div>
           </div>
           <pre class="code-preview">${escapeHtml(item.code || "")}</pre>
@@ -948,7 +964,7 @@
           await copyText(item.code || "");
           showStatus("savedStatus", "✓ Copy");
         });
-        if (isOwner) {
+        if (canDelete) {
           card.querySelector(".del-btn").addEventListener("click", async () => {
             await remove(ref(db, "savedCodes/" + item.id));
             showStatus("savedStatus", "✓ Delete");
@@ -984,6 +1000,14 @@
         $("aiContextBadge").textContent = `${currentSubjectMaterials.length} lectures loaded`;
         renderMaterials();
       });
+
+      // Sync latest AI result for this subject across phone & PC
+      if (lastAiUnsubscribe) lastAiUnsubscribe();
+      const lastAiRef = ref(db, `subjects/${subjectId}/lastAiResult`);
+      lastAiUnsubscribe = onValue(lastAiRef, (snap) => {
+        const val = snap.val();
+        $("aiOutputBox").textContent = val || "// Output will appear here...";
+      });
     }
 
     $("tabAiBtn").addEventListener("click", () => {
@@ -1016,27 +1040,33 @@
 
       list.innerHTML = "";
       filtered.forEach((item) => {
+        const type = item.type || "note";
         const iconMap = { pdf: "📄", docx: "📝", pptx: "📊", txt: "📃", note: "🗒️" };
-        const icon = iconMap[item.type] || "📄";
+        const labelMap = { pdf: "📄 Open PDF", docx: "📝 Open Word", pptx: "📊 Open PPTX", txt: "📃 Open TXT", note: "🗒️ Open Note" };
+        const icon = iconMap[type] || "📄";
+        const openLabel = (type === "note" || type === "txt" || !item.fileData) ? "🗒️ Open Note" : (labelMap[type] || "📂 Open File");
+
         const card = document.createElement("div");
         card.className = "card";
         card.innerHTML = `
           <div class="card-header">
             <div>
               <div class="card-title">${icon} ${escapeHtml(item.title)}</div>
-              <div class="card-meta">${(item.type || "note").toUpperCase()} • ${(item.content || "").length.toLocaleString()} chars</div>
+              <div class="card-meta">${type.toUpperCase()}${item.fileData ? " • Original File Ready" : " • Text Only"}</div>
             </div>
             <div style="display:flex; gap:6px; flex-wrap:wrap;">
-              ${item.fileData ? `<button class="btn btn-success btn-sm open-file-btn">📂 Open File</button>` : ""}
-              <button class="btn btn-primary btn-sm view-btn">👁️ Read</button>
+              <button class="btn btn-primary btn-sm open-btn">${openLabel}</button>
               <button class="btn btn-danger btn-sm admin-only-inline del-btn">Delete</button>
             </div>
           </div>
         `;
-        if (item.fileData) {
-          card.querySelector(".open-file-btn").addEventListener("click", () => openOriginalFile(item));
-        }
-        card.querySelector(".view-btn").addEventListener("click", () => openViewer(item.title, item.content));
+        card.querySelector(".open-btn").addEventListener("click", () => {
+          if (type === "note" || type === "txt" || !item.fileData) {
+            openViewer(item.title, item.content);
+          } else {
+            openOriginalFile(item);
+          }
+        });
         card.querySelector(".del-btn").addEventListener("click", async () => {
           if (!isAdmin) return;
           if (confirm(`Delete "${item.title}"?`)) {
@@ -1086,7 +1116,7 @@
       if (!file || !isAdmin || !currentSubjectId) return;
 
       const ext = file.name.split(".").pop().toLowerCase();
-      showStatus("uploadStatus", "Uploading & extracting text...");
+      showStatus("uploadStatus", "Uploading file...");
 
       try {
         let extractedText = "";
@@ -1104,30 +1134,29 @@
 
         extractedText = extractedText.trim();
         let fileData = null;
-        // Save original file for direct viewing on PC if <= 4 MB
-        if (file.size <= 4 * 1024 * 1024) {
+        if (file.size <= 8 * 1024 * 1024) {
           fileData = await fileToDataUrl(file);
         }
 
         if (!extractedText && !fileData) {
-          return showStatus("uploadStatus", "No readable text found and file is larger than 4MB.", true);
+          return showStatus("uploadStatus", "File is larger than 8MB and has no readable text.", true);
         }
 
         await push(ref(db, `subjects/${currentSubjectId}/materials`), {
           title: file.name,
           type: ext,
-          content: extractedText || "(Scanned PDF - use Open File to view)",
+          content: extractedText || "(Scanned file)",
           fileData: fileData,
           createdAt: Date.now()
         });
 
         const msg = fileData
-          ? `✓ Saved with file (${extractedText.length.toLocaleString()} chars)`
-          : `✓ Saved text only (>4MB, ${extractedText.length.toLocaleString()} chars)`;
+          ? `✓ Saved (${file.name})`
+          : `✓ Saved text only (file > 8MB)`;
         showStatus("uploadStatus", msg);
       } catch (err) {
         console.error(err);
-        showStatus("uploadStatus", "Failed to read file: " + err.message, true);
+        showStatus("uploadStatus", "Failed to upload: " + err.message, true);
       }
     });
 
@@ -1309,8 +1338,22 @@ Solve the problem shown in the attached image.`;
           rawResult = await callOpenAiCompatApi(finalPrompt);
         }
 
-        $("aiOutputBox").textContent = stripCodeFences(rawResult);
-        showStatus("aiStatus", "✓ Done");
+        const cleanCode = stripCodeFences(rawResult);
+        $("aiOutputBox").textContent = cleanCode;
+
+        // 1. Sync latest result for this subject to Firebase
+        await set(ref(db, `subjects/${currentSubjectId}/lastAiResult`), cleanCode);
+
+        // 2. Auto-save to Saved Codes with smart name or code1/code2...
+        const autoName = detectCodeName(cleanCode);
+        await push(savedCodesRef, {
+          name: autoName,
+          code: cleanCode,
+          ownerId: myUserId,
+          createdAt: Date.now()
+        });
+
+        showStatus("aiStatus", `✓ Saved as: ${autoName}`);
       } catch (err) {
         console.error(err);
         $("aiOutputBox").textContent = "Error: " + err.message;
@@ -1388,4 +1431,5 @@ Solve the problem shown in the attached image.`;
   </script>
 </body>
 </html>
+
 
