@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>File Upload & Download</title>
+  <title>Upload & Download Files</title>
   <style>
     :root {
       --bg: #0b1120;
@@ -270,10 +270,24 @@
 
     const IDB_NAME = "FileTransferVaultDB";
     const IDB_STORE = "blobs";
+    const CACHE_KEY = "uploaded_files_meta_cache_v1";
 
     const $ = (id) => document.getElementById(id);
 
     let cloudFilesCache = [];
+    try {
+      const cached = JSON.parse(localStorage.getItem(CACHE_KEY) || "[]");
+      if (Array.isArray(cached)) {
+        cloudFilesCache = cached;
+      }
+    } catch (_) {}
+
+    function persistMetaCache(list) {
+      try {
+        const lightList = list.map(({ base64Data, ...rest }) => rest);
+        localStorage.setItem(CACHE_KEY, JSON.stringify(lightList));
+      } catch (_) {}
+    }
 
     function setStatus(msg, isError = false) {
       const el = $("statusBar");
@@ -437,6 +451,9 @@
     async function deleteFile(id, name) {
       if (!confirm(`Delete "${name || "this file"}"?`)) return;
       try {
+        cloudFilesCache = cloudFilesCache.filter((f) => f.id !== id);
+        persistMetaCache(cloudFilesCache);
+        renderFileList();
         await deleteBlobLocal(id);
         await remove(ref(db, `uploadedFiles/${id}`));
         setStatus("File deleted.");
@@ -460,17 +477,33 @@
         const buffer = await file.arrayBuffer();
         const newRef = push(filesRef);
         const recordId = newRef.key;
+        const now = Date.now();
+        const canStoreCloudBase64 = buffer.byteLength <= 6 * 1024 * 1024;
+        const base64Data = canStoreCloudBase64 ? arrayBufferToBase64(buffer) : null;
 
         await saveBlobLocal(recordId, buffer, mimeType, finalName);
 
-        const canStoreCloudBase64 = buffer.byteLength <= 6 * 1024 * 1024;
+        const newItem = {
+          id: recordId,
+          name: finalName,
+          originalName: file.name,
+          size: file.size,
+          mimeType,
+          base64Data,
+          createdAt: now
+        };
+
+        cloudFilesCache = [newItem, ...cloudFilesCache.filter((x) => x.id !== recordId)];
+        persistMetaCache(cloudFilesCache);
+        renderFileList();
+
         await set(newRef, {
           name: finalName,
           originalName: file.name,
           size: file.size,
           mimeType,
-          base64Data: canStoreCloudBase64 ? arrayBufferToBase64(buffer) : null,
-          createdAt: Date.now()
+          base64Data,
+          createdAt: now
         });
 
         $("fileNameInput").value = "";
@@ -488,6 +521,7 @@
       cloudFilesCache = Object.entries(raw)
         .map(([id, val]) => ({ id, ...val }))
         .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      persistMetaCache(cloudFilesCache);
       renderFileList();
     });
 
@@ -496,6 +530,8 @@
       const badge = $("syncBadge");
       badge.textContent = connected ? "Online • Synced" : "Offline • Local";
     });
+
+    renderFileList();
   </script>
 </body>
 </html>
