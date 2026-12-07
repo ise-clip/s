@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="ckb" dir="rtl">
+<html lang="en" dir="ltr">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>فایلەکانم — Upload & Download</title>
+  <title>File Upload & Download</title>
   <style>
     :root {
       --bg: #0b1120;
@@ -13,7 +13,6 @@
       --text: #f1f5f9;
       --muted: #94a3b8;
       --primary: #3b82f6;
-      --primary-hover: #2563eb;
       --success: #10b981;
       --danger: #ef4444;
       --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
@@ -66,7 +65,6 @@
       border: 1px solid rgba(16, 185, 129, 0.35);
       padding: 4px 10px;
       border-radius: 999px;
-      direction: ltr;
     }
 
     .card {
@@ -121,11 +119,6 @@
       align-items: center;
       justify-content: center;
       gap: 6px;
-      transition: background 0.15s ease, border-color 0.15s ease;
-    }
-
-    .btn:hover:not(:disabled) {
-      filter: brightness(1.08);
     }
 
     .btn:disabled {
@@ -207,8 +200,6 @@
       font-size: 12px;
       color: var(--muted);
       font-family: var(--mono);
-      direction: ltr;
-      text-align: right;
     }
 
     .actions {
@@ -231,18 +222,18 @@
 <body>
   <div class="container">
     <header class="topbar">
-      <div class="topbar-title">ئەپڵۆد و داونڵۆدی فایلەکان</div>
+      <div class="topbar-title">Upload & Download Files</div>
       <div class="sync-badge" id="syncBadge">Realtime DB</div>
     </header>
 
     <form class="card" id="uploadForm">
       <div class="field">
-        <label for="fileNameInput">ناوی فایل</label>
-        <input type="text" id="fileNameInput" placeholder="ناوی فایل بنووسە (بۆ نموونە: lab1_code)..." />
+        <label for="fileNameInput">File Name</label>
+        <input type="text" id="fileNameInput" placeholder="Enter file name (e.g., lab1_code)..." />
       </div>
 
       <div class="field">
-        <label for="filePicker">هەڵبژاردنی فایل (Word, PowerPoint, Cisco, MATLAB, Java, ZIP, هەر جۆرێک)</label>
+        <label for="filePicker">Select File (Word, PowerPoint, Cisco, MATLAB, Java, ZIP, any file)</label>
         <input
           type="file"
           id="filePicker"
@@ -251,7 +242,7 @@
         />
       </div>
 
-      <button type="submit" class="btn btn-primary" id="uploadBtn">ئەپڵۆدکردن</button>
+      <button type="submit" class="btn btn-primary" id="uploadBtn">Upload</button>
       <div class="status-bar" id="statusBar"></div>
     </form>
 
@@ -391,7 +382,7 @@
     function renderFileList() {
       const container = $("fileList");
       if (!cloudFilesCache.length) {
-        container.innerHTML = `<div class="empty-state">هیچ فایلێک ئەپڵۆد نەکراوە.</div>`;
+        container.innerHTML = `<div class="empty-state">No files uploaded yet.</div>`;
         return;
       }
 
@@ -405,8 +396,8 @@
             <div class="file-meta">${formatSize(item.size)} • ${escapeHtml(item.mimeType || "file")}</div>
           </div>
           <div class="actions">
-            <button type="button" class="btn btn-success dl-btn">داونڵۆد</button>
-            <button type="button" class="btn btn-danger del-btn">سڕینەوە</button>
+            <button type="button" class="btn btn-success dl-btn">Download</button>
+            <button type="button" class="btn btn-danger del-btn">Delete</button>
           </div>
         `;
 
@@ -427,7 +418,7 @@
           blob = new Blob([bytes], { type: item.mimeType || "application/octet-stream" });
           await saveBlobLocal(item.id, bytes.buffer, item.mimeType || "application/octet-stream", item.name);
         } else {
-          return setStatus("داتای فایل بەردەست نییە.", true);
+          return setStatus("File data is unavailable.", true);
         }
 
         const url = URL.createObjectURL(blob);
@@ -439,7 +430,7 @@
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1500);
       } catch (err) {
-        setStatus("هەڵە لە داونڵۆدکردن: " + err.message, true);
+        setStatus("Download error: " + err.message, true);
       }
     }
 
@@ -447,22 +438,22 @@
       try {
         await deleteBlobLocal(id);
         await remove(ref(db, `uploadedFiles/${id}`));
-        setStatus("فایلەکە سڕایەوە.");
+        setStatus("File deleted.");
       } catch (err) {
-        setStatus("هەڵە لە سڕینەوە: " + err.message, true);
+        setStatus("Delete error: " + err.message, true);
       }
     }
 
     $("uploadForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const file = $("filePicker").files && $("filePicker").files[0];
-      if (!file) return setStatus("تکایە فایلێک هەڵبژێرە.", true);
+      if (!file) return setStatus("Please choose a file.", true);
 
       const finalName = buildFinalFileName($("fileNameInput").value, file.name);
       const mimeType = file.type || "application/octet-stream";
 
       $("uploadBtn").disabled = true;
-      setStatus("خەریکی ئەپڵۆدکردنە...");
+      setStatus("Uploading...");
 
       try {
         const buffer = await file.arrayBuffer();
@@ -483,9 +474,9 @@
 
         $("fileNameInput").value = "";
         $("filePicker").value = "";
-        setStatus(canStoreCloudBase64 ? `✓ ئەپڵۆد کرا: ${finalName}` : `✓ لەم ئامێرە پاشەکەوت کرا (>6MB): ${finalName}`);
+        setStatus(canStoreCloudBase64 ? `✓ Uploaded: ${finalName}` : `✓ Saved locally (>6MB): ${finalName}`);
       } catch (err) {
-        setStatus("هەڵە لە ئەپڵۆدکردن: " + err.message, true);
+        setStatus("Upload error: " + err.message, true);
       } finally {
         $("uploadBtn").disabled = false;
       }
