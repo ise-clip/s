@@ -402,7 +402,7 @@
         `;
 
         row.querySelector(".dl-btn").addEventListener("click", () => downloadFile(item));
-        row.querySelector(".del-btn").addEventListener("click", () => deleteFile(item.id));
+        row.querySelector(".del-btn").addEventListener("click", () => deleteFile(item.id, item.name));
         container.appendChild(row);
       });
     }
@@ -434,7 +434,8 @@
       }
     }
 
-    async function deleteFile(id) {
+    async function deleteFile(id, name) {
+      if (!confirm(`Delete "${name || "this file"}"?`)) return;
       try {
         await deleteBlobLocal(id);
         await remove(ref(db, `uploadedFiles/${id}`));
